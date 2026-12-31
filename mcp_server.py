@@ -74,9 +74,22 @@ class MCPAuthMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+class NormalizeMountedRoot:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("path") == "":
+            scope = dict(scope)
+            scope["path"] = "/"
+            scope["raw_path"] = b"/"
+
+        await self.app(scope, receive, send)
+
+
 mcp_http_app = mcp.streamable_http_app()
 mcp_http_app.add_middleware(MCPAuthMiddleware)
-
+mcp_http_app = NormalizeMountedRoot(mcp_http_app)
 
 @asynccontextmanager
 async def lifespan(app):
