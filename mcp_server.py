@@ -97,10 +97,26 @@ async def lifespan(app):
         yield
 
 
-app = Starlette(
+starlette_app = Starlette(
     routes=[
         Mount("/mcp", app=mcp_http_app),
         Mount("/", app=WSGIMiddleware(taskflow.app))
     ],
     lifespan=lifespan
 )
+
+
+class NormalizeMCPPath:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("path") == "/mcp":
+            scope = dict(scope)
+            scope["path"] = "/mcp/"
+            scope["raw_path"] = b"/mcp/"
+
+        await self.app(scope, receive, send)
+
+
+app = NormalizeMCPPath(starlette_app)
