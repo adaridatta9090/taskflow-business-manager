@@ -7,18 +7,15 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.routing import Mount
 from starlette.middleware.wsgi import WSGIMiddleware
 from starlette.responses import JSONResponse
-from starlette.routing import Mount
 
 import app as taskflow
 
-
-# Initialize the existing TaskFlow database
 taskflow.initialize_database()
 
-# Create the MCP server
-mcp = FastMCP("TaskFlow")
+mcp = FastMCP("TaskFlow", streamable_http_path="/")
 
 
 @mcp.tool()
@@ -27,8 +24,7 @@ def create_task(
     description: str = "",
     assignee: str = ""
 ) -> dict:
-    """Create a new task in the TaskFlow application."""
-
+    """Create a task in TaskFlow."""
     with taskflow.app.test_client() as client:
         response = client.post(
             "/api/tasks",
@@ -43,20 +39,15 @@ def create_task(
 
 @mcp.tool()
 def list_tasks() -> dict:
-    """Get all tasks currently saved in TaskFlow."""
-
+    """List all tasks in TaskFlow."""
     with taskflow.app.test_client() as client:
         response = client.get("/api/tasks")
         return response.get_json()
 
 
 @mcp.tool()
-def update_task(
-    task_id: int,
-    status: str
-) -> dict:
-    """Update a task's status in TaskFlow."""
-
+def update_task(task_id: int, status: str) -> dict:
+    """Update a task's status."""
     with taskflow.app.test_client() as client:
         response = client.put(
             f"/api/tasks/{task_id}",
@@ -65,7 +56,6 @@ def update_task(
         return response.get_json()
 
 
-# Protect the MCP endpoint with a secret token
 class MCPAuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
         token = os.environ.get("TASKFLOW_MCP_TOKEN")
@@ -79,14 +69,15 @@ class MCPAuthMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+security = TransportSecuritySettings(
+    allowed_hosts=[
+        "taskflow-business-manager.onrender.com",
+        "taskflow-business-manager.onrender.com:*"
+    ]
+)
+
 mcp_http_app = mcp.streamable_http_app(
-    streamable_http_path="/",
-    transport_security=TransportSecuritySettings(
-        allowed_hosts=[
-            "taskflow-business-manager.onrender.com",
-            "taskflow-business-manager.onrender.com:*"
-        ]
-    )
+    transport_security=security
 )
 
 mcp_http_app.add_middleware(MCPAuthMiddleware)
@@ -98,7 +89,6 @@ async def lifespan(app):
         yield
 
 
-# Keep the existing dashboard and add MCP at /mcp
 app = Starlette(
     routes=[
         Mount("/mcp", app=mcp_http_app),
