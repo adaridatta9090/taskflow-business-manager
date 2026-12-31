@@ -1,2 +1,4 @@
 Flask
 gunicorn
+mcp==1.28.1
+uvicorn
