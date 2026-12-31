@@ -2,7 +2,6 @@
 import os
 from contextlib import asynccontextmanager
 
-from flask import jsonify
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
@@ -15,15 +14,23 @@ import app as taskflow
 
 taskflow.initialize_database()
 
-mcp = FastMCP("TaskFlow", streamable_http_path="/")
+security = TransportSecuritySettings(
+    allowed_hosts=[
+        "taskflow-business-manager.onrender.com",
+        "taskflow-business-manager.onrender.com:*"
+    ]
+)
+
+mcp = FastMCP(
+    "TaskFlow",
+    streamable_http_path="/",
+    transport_security=security,
+    host="0.0.0.0"
+)
 
 
 @mcp.tool()
-def create_task(
-    title: str,
-    description: str = "",
-    assignee: str = ""
-) -> dict:
+def create_task(title: str, description: str = "", assignee: str = "") -> dict:
     """Create a task in TaskFlow."""
     with taskflow.app.test_client() as client:
         response = client.post(
@@ -59,27 +66,15 @@ def update_task(task_id: int, status: str) -> dict:
 class MCPAuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
         token = os.environ.get("TASKFLOW_MCP_TOKEN")
-
         if not token or request.headers.get("authorization") != f"Bearer {token}":
             return JSONResponse(
                 {"error": "Unauthorized"},
                 status_code=401
             )
-
         return await call_next(request)
 
 
-security = TransportSecuritySettings(
-    allowed_hosts=[
-        "taskflow-business-manager.onrender.com",
-        "taskflow-business-manager.onrender.com:*"
-    ]
-)
-
-mcp_http_app = mcp.streamable_http_app(
-    transport_security=security
-)
-
+mcp_http_app = mcp.streamable_http_app()
 mcp_http_app.add_middleware(MCPAuthMiddleware)
 
 
